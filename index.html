@@ -1,118 +1,245 @@
 <!DOCTYPE html>
-<html>
+<html lang="ko">
 <head>
     <meta charset="UTF-8">
-    <title>리버시 최종</title>
+    <title>리버시 프로 - 최종본</title>
     <style>
-        body { background: #eee; display: flex; justify-content: center; padding: 20px; font-family: sans-serif; }
-        .game-card { background: white; padding: 20px; border-radius: 10px; box-shadow: 0 4px 10px rgba(0,0,0,0.1); text-align: center; }
-        .info { background: #333; color: white; padding: 10px; margin: 10px 0; border-radius: 5px; display: flex; justify-content: space-around; }
-        /* 보드판의 크기를 명시적으로 강제 고정 */
-        #board { 
-            display: block; 
-            width: 400px; 
-            height: 400px; 
-            background: #1b5e20; 
-            margin: 0 auto; 
-            padding: 5px;
-            box-sizing: content-box;
-        }
-        .row { display: flex; height: 50px; }
-        .cell { 
-            width: 50px; 
-            height: 50px; 
-            background: #2e7d32; 
-            border: 1px solid #1b5e20; 
-            box-sizing: border-box;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            cursor: pointer;
-        }
-        .cell:hover { background: #388e3c; }
-        .piece { width: 40px; height: 40px; border-radius: 50%; }
-        .black { background: #000; }
-        .white { background: #fff; border: 1px solid #ccc; }
-        .hint { width: 8px; height: 8px; background: rgba(255,255,255,0.2); border-radius: 50%; }
-        .setup { margin-bottom: 10px; font-size: 13px; }
+        :root { --board-color: #2e7d32; --line-color: #1b5e20; }
+        body { font-family: 'Malgun Gothic', sans-serif; background: #f0f0f0; display: flex; justify-content: center; padding: 20px; }
+        .reversi-container { background: white; padding: 20px; border-radius: 10px; box-shadow: 0 4px 15px rgba(0,0,0,0.2); text-align: center; }
+        
+        .control-panel { margin-bottom: 15px; background: #f9f9f9; padding: 12px; border-radius: 8px; font-size: 0.9rem; display: flex; flex-direction: column; gap: 8px; }
+        .row-ctrl { display: flex; justify-content: space-around; align-items: center; }
+
+        .status-panel { margin-bottom: 15px; font-size: 1.1rem; font-weight: bold; display: flex; justify-content: space-around; background: #eee; padding: 10px; border-radius: 5px; }
+        
+        .board { display: grid; grid-template-columns: repeat(8, 50px); grid-template-rows: repeat(8, 50px); background-color: var(--line-color); border: 5px solid var(--line-color); gap: 1px; margin: 0 auto; }
+        .cell { width: 50px; height: 50px; background-color: var(--board-color); display: flex; justify-content: center; align-items: center; cursor: pointer; }
+        .cell:hover { background-color: #388e3c; }
+
+        .piece { width: 42px; height: 42px; border-radius: 50%; transition: transform 0.2s ease; }
+        .black { background: radial-gradient(circle at 30% 30%, #444, #000); box-shadow: 2px 2px 5px rgba(0,0,0,0.5); }
+        .white { background: radial-gradient(circle at 30% 30%, #fff, #ccc); box-shadow: 2px 2px 5px rgba(0,0,0,0.2); }
+
+        .hint-dot { width: 12px; height: 12px; background-color: rgba(255,255,255,0.3); border-radius: 50%; display: none; }
+        .show-hints .valid-move .hint-dot { display: block; }
+
+        button { margin-top: 20px; padding: 10px 25px; font-size: 1rem; cursor: pointer; background: #1b5e20; color: white; border: none; border-radius: 5px; font-weight: bold; }
+        button:hover { background: #2e7d32; }
     </style>
 </head>
 <body>
 
-<div class="game-card">
+<div class="reversi-container">
     <h2>Reversi Pro</h2>
-    <div class="setup">
-        모드: <select id="mode"><option value="1">1인용</option><option value="2">2인용</option></select>
-        난이도: <select id="diff"><option value="easy">쉬움</option><option value="hard" selected>보통</option></select>
-        힌트: <input type="checkbox" id="hintOn" checked onchange="draw()">
+
+    <div class="control-panel">
+        <div class="row-ctrl">
+            <span>모드: 
+                <select id="game-mode" onchange="handleModeChange()">
+                    <option value="1">1인용 (vs AI)</option>
+                    <option value="2">2인용 (대전)</option>
+                </select>
+            </span>
+            <span>난이도: 
+                <select id="difficulty">
+                    <option value="easy">쉬움</option>
+                    <option value="normal" selected>보통</option>
+                    <option value="hard">어려움</option>
+                </select>
+            </span>
+        </div>
+        <div class="row-ctrl">
+            <label><input type="checkbox" id="toggle-hint" checked onchange="renderBoard()"> 힌트 표시</label>
+        </div>
     </div>
-    <div class="info">
-        <span>차례: <b id="turn">흑</b></span>
-        <span>흑: <b id="bS">2</b> | 백: <b id="wS">2</b></span>
+
+    <div class="status-panel">
+        <div>차례: <span id="current-turn">흑</span></div>
+        <div>흑: <span id="black-score">2</span> | 백: <span id="white-score">2</span></div>
     </div>
     
-    <div id="board"></div>
+    <div id="board" class="board show-hints"></div>
 
-    <button onclick="reset()" style="margin-top:15px; padding:8px 20px;">재시작</button>
+    <button onclick="resetGame()">게임 초기화</button>
 </div>
 
 <script>
-    // 전역 변수
-    var data = [];
-    var turn = 1;
+    var board = [];
+    var currentPlayer = 1; 
+    var isGameOver = false;
+    var lastModeValue = "1"; // 마지막으로 선택되었던 모드 저장용
 
-    function reset() {
-        data = Array(8).fill().map(() => Array(8).fill(0));
-        data[3][3] = 2; data[3][4] = 1;
-        data[4][3] = 1; data[4][4] = 2;
-        turn = 1;
-        draw();
+    function initGame() {
+        board = Array(8).fill().map(() => Array(8).fill(0));
+        board[3][3] = 2; board[3][4] = 1;
+        board[4][3] = 1; board[4][4] = 2;
+        currentPlayer = 1;
+        isGameOver = false;
+        lastModeValue = document.getElementById('game-mode').value;
+        renderBoard();
     }
 
-    function draw() {
-        var b = document.getElementById('board');
-        b.innerHTML = '';
-        var bc = 0, wc = 0;
-        var hint = document.getElementById('hintOn').checked;
+    // 모드 변경 시 호출되는 함수
+    function handleModeChange() {
+        var modeSelect = document.getElementById('game-mode');
+        
+        // 게임이 이미 끝난 상태라면 묻지 않고 바로 리셋
+        if (isGameOver) {
+            initGame();
+            return;
+        }
 
-        for(var r=0; r<8; r++) {
-            var rowDiv = document.createElement('div');
-            rowDiv.className = 'row';
-            for(var c=0; c<8; c++) {
-                var cellDiv = document.createElement('div');
-                cellDiv.className = 'cell';
+        // 게임 도중이라면 확인 창 표시
+        var confirmReset = confirm("게임을 중지하고 새로 시작하시겠습니까?");
+        
+        if (confirmReset) {
+            initGame(); // 예 -> 새로 시작
+        } else {
+            // 아니오 -> 선택을 이전 모드로 되돌림
+            modeSelect.value = lastModeValue;
+        }
+    }
+
+    function renderBoard() {
+        var boardElement = document.getElementById('board');
+        var hintCheckbox = document.getElementById('toggle-hint');
+        boardElement.innerHTML = '';
+        
+        if (hintCheckbox.checked) boardElement.classList.add('show-hints');
+        else boardElement.classList.remove('show-hints');
+
+        var bScore = 0, wScore = 0;
+
+        for (var r = 0; r < 8; r++) {
+            for (var c = 0; c < 8; c++) {
+                var cell = document.createElement('div');
+                cell.className = 'cell';
                 
-                var flips = check(r, c, turn);
-                if(data[r][c] === 0 && flips.length > 0 && hint) {
-                    var h = document.createElement('div');
-                    h.className = 'hint';
-                    cellDiv.appendChild(h);
-                }
-
-                if(data[r][c] !== 0) {
-                    var p = document.createElement('div');
-                    p.className = 'piece ' + (data[r][c] === 1 ? 'black' : 'white');
-                    cellDiv.appendChild(p);
-                    data[r][c] === 1 ? bc++ : wc++;
-                }
+                var flips = getFlips(r, c, currentPlayer);
+                if (board[r][c] === 0 && flips.length > 0) cell.classList.add('valid-move');
 
                 (function(row, col) {
-                    cellDiv.onclick = function() { click(row, col); };
+                    cell.onclick = function() { handleCellClick(row, col); };
                 })(r, c);
-
-                rowDiv.appendChild(cellDiv);
+                
+                if (board[r][c] !== 0) {
+                    var piece = document.createElement('div');
+                    piece.className = 'piece ' + (board[r][c] === 1 ? 'black' : 'white');
+                    cell.appendChild(piece);
+                    board[r][c] === 1 ? bScore++ : wScore++;
+                } else {
+                    var dot = document.createElement('div');
+                    dot.className = 'hint-dot';
+                    cell.appendChild(dot);
+                }
+                boardElement.appendChild(cell);
             }
-            b.appendChild(rowDiv);
         }
-        document.getElementById('bS').innerText = bc;
-        document.getElementById('wS').innerText = wc;
-        document.getElementById('turn').innerText = turn === 1 ? "흑" : "백";
+        
+        document.getElementById('black-score').innerText = bScore;
+        document.getElementById('white-score').innerText = wScore;
+        document.getElementById('current-turn').innerText = currentPlayer === 1 ? "흑" : "백";
 
-        if(turn === 2 && document.getElementById('mode').value === "1") {
-            setTimeout(ai, 500);
+        if (!isGameOver && currentPlayer === 2 && document.getElementById('game-mode').value === "1") {
+            setTimeout(aiPlay, 600);
         }
     }
 
-    function click(r, c) {
-        var f = check(r, c, turn);
-        if(
+    function handleCellClick(r, c) {
+        if (isGameOver) return;
+        if (document.getElementById('game-mode').value === "1" && currentPlayer === 2) return;
+        executeMove(r, c);
+    }
+
+    function executeMove(r, c) {
+        var flips = getFlips(r, c, currentPlayer);
+        if (board[r][c] !== 0 || flips.length === 0) return;
+
+        board[r][c] = currentPlayer;
+        flips.forEach(pos => board[pos[0]][pos[1]] = currentPlayer);
+
+        currentPlayer = 3 - currentPlayer;
+
+        if (!hasValidMove(currentPlayer)) {
+            currentPlayer = 3 - currentPlayer;
+            if (!hasValidMove(currentPlayer)) {
+                isGameOver = true;
+                renderBoard();
+                setTimeout(() => alert("게임 종료!"), 100);
+                return;
+            }
+            alert("둘 곳이 없어 차례가 넘어갑니다.");
+        }
+        renderBoard();
+    }
+
+    function getFlips(r, c, player) {
+        if (board[r][c] !== 0) return [];
+        var dirs = [[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]];
+        var flips = [];
+        dirs.forEach(dir => {
+            var temp = [], cr = r + dir[0], cc = c + dir[1];
+            while (cr >= 0 && cr < 8 && cc >= 0 && cc < 8) {
+                if (board[cr][cc] === 0) break;
+                if (board[cr][cc] === player) { flips = flips.concat(temp); break; }
+                temp.push([cr, cc]); cr += dir[0]; cc += dir[1];
+            }
+        });
+        return flips;
+    }
+
+    function hasValidMove(player) {
+        for (var r = 0; r < 8; r++) {
+            for (var c = 0; c < 8; c++) {
+                if (getFlips(r, c, player).length > 0) return true;
+            }
+        }
+        return false;
+    }
+
+    function aiPlay() {
+        var moves = [];
+        for (var r = 0; r < 8; r++) {
+            for (var c = 0; c < 8; c++) {
+                var flips = getFlips(r, c, 2);
+                if (flips.length > 0) moves.push({r: r, c: c, count: flips.length});
+            }
+        }
+        if (moves.length === 0) return;
+
+        var diff = document.getElementById('difficulty').value;
+        var selected;
+
+        if (diff === 'easy') {
+            selected = moves[Math.floor(Math.random() * moves.length)];
+        } else {
+            var weights = [
+                [100, -20, 10, 5, 5, 10, -20, 100],
+                [-20, -50, -2, -2, -2, -2, -50, -20],
+                [10, -2, 5, 1, 1, 5, -2, 10],
+                [5, -2, 1, 0, 0, 1, -2, 5],
+                [5, -2, 1, 0, 0, 1, -2, 5],
+                [10, -2, 5, 1, 1, 5, -2, 10],
+                [-20, -50, -2, -2, -2, -2, -50, -20],
+                [100, -20, 10, 5, 5, 10, -20, 100]
+            ];
+            moves.forEach(m => {
+                m.score = weights[m.r][m.c];
+                if (diff === 'hard') m.score += m.count;
+            });
+            moves.sort((a, b) => b.score - a.score);
+            selected = moves[0];
+        }
+        executeMove(selected.r, selected.c);
+    }
+
+    function resetGame() {
+        if (confirm("게임을 초기화하시겠습니까?")) {
+            initGame();
+        }
+    }
+    window.onload = initGame;
+</script>
+</body>
+</html>
